@@ -50,43 +50,6 @@ MODELES = {
     "BCS3": "Airbus A220-300"
 }
 
-COMPAGNIES = {
-    "AFR": "Air France",
-    "RYR": "Ryanair",
-    "EZY": "easyJet",
-    "EJU": "easyJet Europe",
-    "TVF": "Transavia France",
-    "TRA": "Transavia",
-    "VLG": "Vueling",
-    "VOE": "Volotea",
-    "DLH": "Lufthansa",
-    "BAW": "British Airways",
-    "KLM": "KLM",
-    "UAE": "Emirates",
-    "QTR": "Qatar Airways",
-    "TAP": "TAP Air Portugal",
-    "IBE": "Iberia",
-    "THY": "Turkish Airlines",
-    "RAM": "Royal Air Maroc",
-    "DAL": "Delta Air Lines",
-    "AAL": "American Airlines",
-    "UAL": "United Airlines",
-    "SWR": "Swiss",
-    "BEL": "Brussels Airlines",
-    "BCS": "DHL",
-    "FDX": "FedEx",
-    "UPS": "UPS",
-    "WZZ": "Wizz Air",
-    "SAS": "Scandinavian Airlines",
-    "FIN": "Finnair",
-    "VIR": "Virgin Atlantic",
-    "RUK": "Ryanair UK",
-    "BAY": "Ryanair Sun",
-    "MAY": "Malta Air",
-    "AIB": "Airbus",
-    "BGA": "Airbus Transport International"
-}
-
 
 # ==========================================
 # COMMUNICATION TELEGRAM
@@ -224,66 +187,84 @@ def distance(lat1, lon1, lat2, lon2):
 # RECHERCHE DE L'ITINERAIRE
 # ==========================================
 
-def obtenir_itineraire(vol):
+def api_json(url):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "RadarAvions/1.0",
+            "Accept": "application/json"
+        }
+    )
+
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+def obtenir_infos_vol(vol):
+    infos = {
+        "compagnie": "Non renseignée",
+        "depart": "Non renseigné",
+        "destination": "Non renseignée",
+        "numero_vol": vol or "Inconnu"
+    }
+
     if not vol:
-        return "Non renseigné", "Non renseignée"
+        return infos
 
+    vol = vol.strip().upper()
+
+    def aeroport(info):
+        if not info:
+            return "Non renseigné"
+
+        ville = (
+            info.get("municipality")
+            or info.get("name")
+            or "Inconnu"
+        )
+
+        pays = info.get("country_name") or ""
+
+        code = (
+            info.get("iata_code")
+            or info.get("icao_code")
+            or "?"
+        )
+
+        if pays:
+            return f"{ville}, {pays} ({code})"
+
+        return f"{ville} ({code})"
+
+    # Recherche du vol et de son itinéraire
     try:
-        callsign = urllib.parse.quote(
-            vol.strip().upper(),
-            safe=""
-        )
+        callsign = urllib.parse.quote(vol, safe="")
 
-        url = (
-            "https://api.adsbdb.com/v0/callsign/"
-            + callsign
+        data = api_json(
+            f"https://api.adsbdb.com/v0/callsign/{callsign}"
         )
-
-        request = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "RadarAvions/1.0",
-                "Accept": "application/json"
-            }
-        )
-
-        with urllib.request.urlopen(
-            request,
-            timeout=5
-        ) as response:
-            data = json.load(response)
 
         route = (
             data.get("response", {}).get("flightroute")
             or {}
         )
 
-        def aeroport(info):
-            if not info:
-                return "Non renseigné"
+        airline = route.get("airline") or {}
 
-            ville = (
-                info.get("municipality")
-                or info.get("name")
-                or "Inconnu"
-            )
+        infos["compagnie"] = (
+            airline.get("name") or "Non renseignée"
+        )
 
-            pays = info.get("country_name") or ""
+        infos["numero_vol"] = (
+            route.get("callsign_iata") or vol
+        )
 
-            code = (
-                info.get("iata_code")
-                or info.get("icao_code")
-                or "?"
-            )
+        infos["depart"] = aeroport(
+            route.get("origin")
+        )
 
-            if pays:
-                return f"{ville}, {pays} ({code})"
-
-            return f"{ville} ({code})"
-
-        return (
-            aeroport(route.get("origin")),
-            aeroport(route.get("destination"))
+        infos["destination"] = aeroport(
+            route.get("destination")
         )
 
     except Exception as error:
@@ -292,8 +273,35 @@ def obtenir_itineraire(vol):
             f"{type(error).__name__}"
         )
 
-        return "Non renseigné", "Non renseignée"
+    # Recherche de la compagnie si le vol est inconnu
+    if infos["compagnie"] == "Non renseignée":
 
+        prefixe = vol[:3]
+
+        if len(prefixe) == 3 and prefixe.isalpha():
+            try:
+                data = api_json(
+                    f"https://api.adsbdb.com/v0/airline/{prefixe}"
+                )
+
+                compagnies = data.get("response", [])
+
+                if isinstance(compagnies, list):
+                    for compagnie in compagnies:
+                        if compagnie.get("icao") == prefixe:
+                            infos["compagnie"] = (
+                                compagnie.get("name")
+                                or "Non renseignée"
+                            )
+                            break
+
+            except Exception as error:
+                print(
+                    f"Compagnie indisponible pour {vol} : "
+                    f"{type(error).__name__}"
+                )
+
+    return infos
 
 # ==========================================
 # RECUPERATION DES AVIONS
@@ -431,12 +439,12 @@ def radar(config, manuel=False):
         vol = (avion.get("flight") or "").strip().upper()
 
         # Recherche du départ et de la destination
-        depart, destination = obtenir_itineraire(vol)
+        infos_vol = obtenir_infos_vol(vol)
 
-        compagnie = COMPAGNIES.get(
-            vol[:3],
-            "Non renseignée"
-        )
+        compagnie = infos_vol["compagnie"]
+        depart = infos_vol["depart"]
+        destination = infos_vol["destination"]
+        numero_vol = infos_vol["numero_vol"]
 
         modele = MODELES.get(
             avion.get("t"),
@@ -478,7 +486,8 @@ def radar(config, manuel=False):
             f"🏙 Ville : {config['ville']}\n"
             f"🏢 Compagnie : {compagnie}\n"
             f"🛩 Modèle : {modele}\n"
-            f"🔢 Vol : {vol or 'Inconnu'}\n"
+            f"🎫 Numéro de vol : {numero_vol}\n"
+            f"🔢 Indicatif radio : {vol or 'Inconnu'}\n"
             f"📋 Immatriculation : "
             f"{avion.get('r') or 'Inconnue'}\n\n"
 

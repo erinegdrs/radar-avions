@@ -81,6 +81,40 @@ COMPAGNIES = {
     "VIR": "Virgin Atlantic"
 }
 
+def obtenir_itineraire(vol):
+    if not vol:
+        return "Non renseigné", "Non renseignée"
+
+    try:
+        url = f"https://api.adsbdb.com/v0/callsign/{vol.strip()}"
+
+        requete = urllib.request.Request(
+            url,
+            headers={"User-Agent": "RadarAvions/1.0"}
+        )
+
+        with urllib.request.urlopen(requete, timeout=10) as response:
+            data = json.load(response)
+
+        route = data.get("response", {}).get("flightroute") or {}
+
+        origine = route.get("origin") or {}
+        destination = route.get("destination") or {}
+
+        def aeroport(info):
+            if not info:
+                return "Non renseigné"
+
+            ville = info.get("municipality") or info.get("name") or "Inconnu"
+            code = info.get("iata_code") or info.get("icao_code") or "?"
+
+            return f"{ville} ({code})"
+
+        return aeroport(origine), aeroport(destination)
+
+    except Exception:
+        return "Non renseigné", "Non renseignée"
+
 
 def telegram(method, data):
     url = f"https://api.telegram.org/bot{TOKEN}/{method}"
@@ -283,6 +317,8 @@ def radar(config, manuel=False):
 
         vol = (avion.get("flight") or "").strip()
 
+        depart, destination = obtenir_itineraire(vol)
+
         compagnie = COMPAGNIES.get(
             vol[:3], "Non renseignée"
         )
@@ -321,6 +357,8 @@ def radar(config, manuel=False):
             f"🏢 Compagnie : {compagnie}\n"
             f"🛩 Modèle : {modele}\n"
             f"🔢 Vol : {vol or 'Inconnu'}\n"
+            f"🛫 Départ : {depart}\n"
+            f"🛬 Destination : {destination}\n"
             f"📋 Immatriculation : {avion.get('r') or 'Inconnue'}\n"
             f"📍 Distance du centre : {d:.1f} km\n"
             f"📏 Altitude : {round(altitude * 0.3048)} m\n"

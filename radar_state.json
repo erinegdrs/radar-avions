@@ -1,10 +1,9 @@
 {
-  "position": {
-    "lat": 47.270985,
-    "lon": -1.519721
-  },
+  "ville": null,
+  "lat": null,
+  "lon": null,
   "rayon": 5,
   "pause": false,
-  "offset": 232069549,
+  "offset": 232069576,
   "avions": []
 }

@@ -2,12 +2,10 @@
   "ville": "Nantes, France",
   "lat": 47.21725,
   "lon": -1.55336,
-  "rayon": 50.0,
+  "rayon": 20.0,
   "pause": false,
-  "offset": 232069580,
+  "offset": 232069581,
   "avions": [
-    "39d310",
-    "44cc45",
-    "4d2262"
+    "4d226c"
   ]
 }

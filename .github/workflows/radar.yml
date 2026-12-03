@@ -1,8 +1,6 @@
 name: Radar Avions Personnel
 
 on:
-  schedule:
-    - cron: '2-57/5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,6 +18,9 @@ jobs:
     steps:
       - name: Recuperation du projet
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Lancement du radar
         env:
@@ -38,6 +39,7 @@ jobs:
 
             if ! git diff --cached --quiet; then
               git commit -m "Actualisation du radar"
-              git push
+              git pull --rebase origin main
+              git push origin main
             fi
           fi

@@ -5,9 +5,5 @@
   "rayon": 30.0,
   "pause": false,
   "offset": 232069588,
-  "avions": [
-    "02a1ac",
-    "3964ea",
-    "3c088d"
-  ]
+  "avions": []
 }
